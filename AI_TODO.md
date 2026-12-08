@@ -15,4 +15,8 @@ Feature flags live in `lib/config/ai_feature_flags.dart`.
 - [ ] **TODO (`enableDeviceSttVoice`):** Android on-device `speech_to_text` → LM Studio / local LLM.
 - [ ] **TODO (`enableLocalWhisperServer`):** Local Whisper server (`faster-whisper` / `whisper.cpp` on `:8000` via `adb reverse tcp:8000`).
 - [ ] **TODO (`enableInAppOfflineWhisper`):** In-app offline Whisper (`whisper_flutter_new` + 16kHz mono WAV).
-- [ ] **TODO (`enableOnDeviceGemma`):** On-device Gemma (`flutter_gemma`) + ML Kit OCR (`>= 0.14.0`) + Android 16KB / NDK `28.2.13676358` hardening.
+- [ ] **TODO (`enableOnDeviceGemma`):** On-device local mobile bill image extraction (evaluate & pick architecture when ready):
+  - **Option 1 — Embedded MediaPipe / LiteRT Multimodal (`Gemma 3n` E2B/E4B via `flutter_gemma` or native `tasks-genai` channel):** Same runtime/models as Google AI Edge Gallery ("Ask Image"); true offline image→`BillInfo` JSON inside BeeCount's background queue on Android & iOS. Trade-off: ~2–3 GB model download, requires NDK `28.2.13676358` + 16 KB page alignment & higher RAM.
+  - **Option 2 — Hybrid On-Device OCR + Small Text LLM (`google_mlkit_text_recognition >= 0.14.0` + `Gemma 1B/2B`):** Fast <1s receipt OCR → lightweight local text model structures `BillInfo` JSON. Trade-off: smaller footprint for mid-range phones, less visual context on messy/handwritten receipts.
+  - **Option 3 — Hybrid Default + Optional VLM Download:** Ship ML Kit OCR + small text model as default, with optional `Gemma 3n` multimodal download for high-accuracy receipt parsing.
+  - **Note on Google AI Edge Gallery (`google-ai-edge/gallery`):** Standalone showcase app (Intent API is only a conceptual proposal, not a stable background JSON IPC API, and Android-only); reuse its LiteRT-LM / MediaPipe runtime rather than depending on the external app.
