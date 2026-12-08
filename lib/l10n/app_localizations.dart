@@ -20539,6 +20539,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Cannot reach server: check Base URL, Wi-Fi/firewall, or local server'**
   String get aiErrorCannotReachServer;
+
+  /// No description provided for @aiErrorReasoningTruncated.
+  ///
+  /// In en, this message translates to:
+  /// **'Model exhausted tokens while thinking before producing a reply; increase context/max tokens or use a non-thinking model'**
+  String get aiErrorReasoningTruncated;
 }
 
 class _AppLocalizationsDelegate
