@@ -34,9 +34,8 @@ class AiFeatureFlags {
   // Upcoming Local ML, Voice & Home-Screen Widget TODOs
   // ---------------------------------------------------------------------------
 
-  /// TODO(homescreen-widget): Add expenses directly from Android home screen
-  /// using a home-screen widget / quick-entry tile (Camera / Gallery / Voice).
-  static const bool enableHomescreenAiWidget = false;
+  /// Home-screen widget for quick expenses via Camera / Gallery / Voice.
+  static const bool enableHomescreenAiWidget = true;
 
   /// TODO(voice-a): Android on-device `speech_to_text` -> LM Studio / local LLM.
   static const bool enableDeviceSttVoice = false;
