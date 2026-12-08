@@ -219,7 +219,9 @@
   "categoryGenerateDefaultSuccess": "기본 카테고리 {count}개를 생성했습니다",
   "@categoryGenerateDefaultSuccess": {
     "placeholders": {
-      "count": { "type": "int" }
+      "count": {
+        "type": "int"
+      }
     }
   },
   "categoryGenerateDefaultNoChanges": "기본 카테고리가 이미 있습니다",
