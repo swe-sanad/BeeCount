@@ -6127,5 +6127,6 @@
   "aiErrorNotFound": "Endpoint or model not found (HTTP 404): check Base URL and model name",
   "aiErrorTimeout": "Connection timed out: check network, Base URL, or local server",
   "aiErrorCleartextBlocked": "Cleartext HTTP blocked by system policy: use HTTPS or enable HTTP",
-  "aiErrorCannotReachServer": "Cannot reach server: check Base URL, Wi-Fi/firewall, or local server"
+  "aiErrorCannotReachServer": "Cannot reach server: check Base URL, Wi-Fi/firewall, or local server",
+  "aiErrorReasoningTruncated": "Model exhausted tokens while thinking before producing a reply; increase context/max tokens or use a non-thinking model"
 }

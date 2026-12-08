@@ -11456,4 +11456,8 @@ class AppLocalizationsKo extends AppLocalizations {
   @override
   String get aiErrorCannotReachServer =>
       '서버에 연결할 수 없습니다: Base URL, Wi-Fi/방화벽 또는 로컬 서버 상태를 확인하세요';
+
+  @override
+  String get aiErrorReasoningTruncated =>
+      '모델이 생각 단계에서 토큰을 모두 소모해 응답을 생성하지 못했습니다. 컨텍스트/max_tokens를 늘리거나 일반 모델을 사용하세요';
 }

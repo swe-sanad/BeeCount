@@ -110,12 +110,27 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.meta.outputs.tag }}
-          name: "BeeCount AI (${{ steps.meta.outputs.tag }})"
+          name: "BeeCount AI & Chart of Accounts (${{ steps.meta.outputs.tag }})"
           prerelease: true
           files: artifacts/*
           body: |
-            Automated build from `swe-sanad/BeeCount` (`main`).
+            ### BeeCount Fork Release (`swe-sanad/BeeCount`)
 
+            #### Artifacts
             - `BeeCount-android-arm64.apk` (recommended for modern Android phones)
             - `BeeCount-android-universal.apk`
-            - `BeeCount-ios-unsigned.ipa` (for sideloading / self-signing)
+            - `BeeCount-ios-unsigned.ipa` (unsigned IPA for sideloading / self-signing)
+
+            #### What's New
+            - **5-Class Chart of Accounts (`1000`–`5000`) & Hierarchy (Schema v38):**
+              - Added `accountCode`, `parentId`, and `level` to `Accounts` and `categoryCode` to `Categories`.
+              - Expandable & collapsible 5-class tree (`1000 Assets`, `2000 Liabilities`, `3000 Equity`, `4000 Revenue / Income`, `5000 Expenses`) with child accounts indented under their parent roots (`1010` Cash, `2010` Credit Card, `3010` Equity, `4010` Revenue, `5010` Expenses).
+              - Accessible from both **Settings → Data Management → Accounts** and the **Accounts** tab, plus inline `+` creation and parent/code customization in `AccountEditPage` and `CategoryManagePage` / `CategoryEditPage`.
+            - **AI Capture Queue List & Receipt Image Attachment:**
+              - Replaced the horizontal chip bar with a vertical **AI Capture Queue** list (thumbnails, status, `i` error inspection, 15s idle auto-retry, manual retry, dismiss, and `Fill`).
+              - Restored automatic receipt image attachment for **Expense, Income, and Transfer** drafts when `smartBillingAutoAttachmentProvider` is enabled.
+            - **Localized AI Prompts & Local LLM (LM Studio) Reliability:**
+              - `AiExtractionContext` resolves DB categories to the user's active locale display names and `PromptBuilder` sends prompts in the user's language instead of hardcoded Chinese.
+              - Removed `max_tokens` caps on local extraction requests, raised local `receiveTimeout` to 180s, added localized `aiErrorReasoningTruncated` handling for thinking/reasoning VLMs (e.g., `google/gemma-4-12b-qat`), and enabled cleartext HTTP in `network_security_config.xml` for Wi-Fi LM Studio.
+            - **Model Catalog & Localized Errors:**
+              - Normalized model names, capability badges (`Text`, `Vision`, `Audio`), recommended free models, persistent favorites, and full 5-language error normalization (`en`, `zh`, `zh_TW`, `ko`, `ru`).

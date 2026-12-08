@@ -12219,4 +12219,8 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get aiErrorCannotReachServer =>
       'Не удаётся подключиться к серверу: проверьте Base URL, Wi-Fi/брандмауэр или локальный сервер';
+
+  @override
+  String get aiErrorReasoningTruncated =>
+      'Модель исчерпала лимит токенов на этапе рассуждений и не выдала ответ; увеличьте лимит токенов или выберите обычную модель';
 }

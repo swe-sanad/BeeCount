@@ -11106,6 +11106,10 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get aiErrorCannotReachServer =>
       '无法连接服务器：请检查 Base URL、Wi-Fi 防火墙或本地服务是否已开启';
+
+  @override
+  String get aiErrorReasoningTruncated =>
+      '模型在思考阶段耗尽了 token，未能输出正文；请调大上下文/max_tokens 或改用非思考模型';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).
@@ -22043,4 +22047,8 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   @override
   String get aiErrorCannotReachServer =>
       '無法連線伺服器：請檢查 Base URL、Wi-Fi 防火牆或本機服務是否已開啟';
+
+  @override
+  String get aiErrorReasoningTruncated =>
+      '模型在思考階段耗盡了 token，未能輸出正文；請調大上下文/max_tokens 或改用非思考模型';
 }

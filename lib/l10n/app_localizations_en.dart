@@ -11678,4 +11678,8 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get aiErrorCannotReachServer =>
       'Cannot reach server: check Base URL, Wi-Fi/firewall, or local server';
+
+  @override
+  String get aiErrorReasoningTruncated =>
+      'Model exhausted tokens while thinking before producing a reply; increase context/max tokens or use a non-thinking model';
 }
