@@ -13,6 +13,7 @@ import 'package:flutter_ai_kit_zhipu/flutter_ai_kit_zhipu.dart';
 import '../../config/ai_feature_flags.dart';
 import 'ai_provider_config.dart';
 import 'ai_provider_manager.dart';
+import 'local_network_url.dart';
 import '../../services/system/logger_service.dart';
 
 /// AI Provider 工厂类
@@ -1114,14 +1115,7 @@ class AIProviderFactory {
     }
   }
 
-  static bool _isLocalEndpoint(String baseUrl) {
-    final lower = baseUrl.toLowerCase();
-    return lower.contains('localhost') ||
-        lower.contains('127.0.0.1') ||
-        lower.contains(':1234') ||
-        lower.contains('192.168.') ||
-        lower.contains('10.');
-  }
+  static bool _isLocalEndpoint(String baseUrl) => isLocalNetworkUrl(baseUrl);
 
   static Future<String> _chatOpenAI(
     AIServiceProviderConfig config,

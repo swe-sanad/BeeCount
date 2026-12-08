@@ -120,6 +120,7 @@ class ImageBillingHelper {
       final extracted = <BillInfo>[];
       for (final file in confirmedFiles) {
         if (cancelled || cancelToken.isCancelled) break;
+        saving.value = false;
         final prepared =
             await imageService.prepare(file, keepOriginal: keepOriginal);
         preparedImages.add(prepared);
@@ -273,6 +274,7 @@ class ImageBillingHelper {
 
       for (final file in confirmedFiles) {
         if (cancelled || cancelToken.isCancelled) break;
+        saving.value = false;
         final prepared =
             await imageService.prepare(file, keepOriginal: keepOriginal);
         preparedImages.add(prepared);
@@ -304,6 +306,16 @@ class ImageBillingHelper {
       if (!context.mounted) return;
       closeProgress();
 
+      if (totalSavedCount > 0) {
+        await PostProcessor.run(
+          ref,
+          ledgerId: currentLedger.id,
+          tags: true,
+          attachments: autoAddAttachment,
+        );
+        if (!context.mounted) return;
+      }
+
       if (cancelled) {
         showBeeToast(context, l10n.commonCancel);
         return;
@@ -316,14 +328,6 @@ class ImageBillingHelper {
             tone: BeeTone.warning);
         return;
       }
-
-      await PostProcessor.run(
-        ref,
-        ledgerId: currentLedger.id,
-        tags: true,
-        attachments: autoAddAttachment,
-      );
-      if (!context.mounted) return;
 
       final typeText =
           firstBillType == 'income' ? l10n.aiTypeIncome : l10n.aiTypeExpense;
@@ -443,15 +447,16 @@ class ImageBillingHelper {
                     ),
                   ),
                   const SizedBox(height: 12),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 8,
+                    runSpacing: 8,
                     children: [
                       OutlinedButton.icon(
                         onPressed: () => addFrom(ImageSource.camera),
                         icon: const BeeLineIcon('Camera', size: 16),
                         label: const Text('Add Photo'),
                       ),
-                      const SizedBox(width: 8),
                       OutlinedButton.icon(
                         onPressed: () => addFrom(ImageSource.gallery),
                         icon: const BeeLineIcon('Images', size: 16),

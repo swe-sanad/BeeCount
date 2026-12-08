@@ -52,9 +52,9 @@ class _RecordingProgressDialogState extends State<RecordingProgressDialog> {
         builder: (context, saving, _) {
           final canCancel = widget.onCancel != null && !saving;
           return PopScope(
-              canPop: canCancel,
+              canPop: false,
               onPopInvokedWithResult: (didPop, _) {
-                if (didPop && canCancel) {
+                if (!didPop && canCancel) {
                   widget.onCancel?.call();
                 }
               },

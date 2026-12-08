@@ -10,10 +10,12 @@ import 'package:image_picker/image_picker.dart';
 import '../../ai/core/bill_info.dart';
 import '../../ai/providers/ai_provider_config.dart';
 import '../../ai/providers/ai_provider_manager.dart';
+import '../../ai/providers/local_network_url.dart';
 import '../../config/ai_feature_flags.dart';
 import '../ai/providers/bindings/ai_provider_editor.dart';
 import '../../l10n/app_localizations.dart';
 import '../../providers.dart';
+import '../../providers/ai_config_providers.dart';
 import '../../utils/image_billing_helper.dart';
 import '../../utils/voice_billing_helper.dart';
 import '../../data/db.dart';
@@ -115,6 +117,7 @@ class _TransactionEditorPageState extends ConsumerState<TransactionEditorPage> {
   int? _cardInitialAccountId;
   late int _cardLedgerId;
   late DateTime _cardInitialDate;
+  bool _hasPrefilledDraft = false;
   double? _prefilledAmount;
   String? _prefilledNote;
   String? _prefilledCurrencyCode;
@@ -167,7 +170,7 @@ class _TransactionEditorPageState extends ConsumerState<TransactionEditorPage> {
     if (id.contains('openrouter') || url.contains('openrouter')) {
       return 'OR';
     }
-    if (id.contains('lm_studio') || url.contains('localhost')) {
+    if (id.contains('lm_studio') || isLocalNetworkUrl(p?.baseUrl ?? '')) {
       return 'LM';
     }
     if (id.contains('zhipu') || url.contains('bigmodel')) {
@@ -274,6 +277,37 @@ class _TransactionEditorPageState extends ConsumerState<TransactionEditorPage> {
                     ),
                     onTap: () => Navigator.pop(ctx, p.id),
                   ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: CircleAvatar(
+                    radius: 15,
+                    backgroundColor: cards.soft,
+                    foregroundColor: sheetTheme.colorScheme.primary,
+                    child: const BeeLineIcon('Plus', size: 16),
+                  ),
+                  title: Text(AppLocalizations.of(ctx).aiProviderAddTitle,
+                      style: const TextStyle(
+                          fontSize: 14, fontWeight: FontWeight.w500)),
+                  subtitle: Text(
+                    'OpenAI-compatible / OpenRouter / Gemini / LM Studio',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: sheetTheme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  onTap: () async {
+                    final saved = await showDialog<bool>(
+                      context: ctx,
+                      builder: (_) => const AIProviderEditor(),
+                    );
+                    if (saved == true && ctx.mounted) {
+                      providers = await AIProviderManager.getProviders();
+                      binding = await AIProviderManager.getCapabilityBinding();
+                      setSheetState(() {});
+                      await _loadActiveProviderName();
+                    }
+                  },
+                ),
                 const SizedBox(height: 8),
               ],
             ),
@@ -293,16 +327,21 @@ class _TransactionEditorPageState extends ConsumerState<TransactionEditorPage> {
     if (bills == null || bills.isEmpty || !mounted) return;
 
     final bill = bills.first;
-    final kind = bill.type == BillType.income
-        ? 'income'
-        : bill.type == BillType.transfer
-            ? 'transfer'
-            : 'expense';
+    if (bill.type == BillType.transfer) {
+      showBeeToast(
+        context,
+        'Transfer bills are not supported for draft prefill yet',
+        tone: BeeTone.warning,
+      );
+      return;
+    }
+    final kind = bill.type == BillType.income ? 'income' : 'expense';
 
-    final repo = ref.read(repositoryProvider);
     Category? matchedCategory;
     if (bill.category != null && bill.category!.trim().isNotEmpty) {
-      final cats = await repo.getUsableCategories(kind);
+      final cats = await ref.read(
+          recordingCategoriesProvider((ledgerId: _cardLedgerId, kind: kind))
+              .future);
       final target = bill.category!.trim().toLowerCase();
       matchedCategory = cats
               .where((c) => c.name.toLowerCase().trim() == target)
@@ -314,32 +353,41 @@ class _TransactionEditorPageState extends ConsumerState<TransactionEditorPage> {
               .firstOrNull;
     }
 
-    int? matchedAccountId = _cardInitialAccountId;
+    int? matchedAccountId;
+    final repo = ref.read(repositoryProvider);
+    final ledger = await repo.getLedgerById(_cardLedgerId);
+    final ledgerCurrency =
+        (ledger?.currency.isNotEmpty ?? false) ? ledger!.currency : 'CNY';
+    final wantedCurrency = (bill.currency ?? ledgerCurrency).toUpperCase();
     if (bill.account != null && bill.account!.trim().isNotEmpty) {
       final accounts = await repo.getAllAccounts();
       final target = bill.account!.trim().toLowerCase();
-      final hit = accounts
-              .where((a) => !a.hidden && a.name.toLowerCase().trim() == target)
+      final pool = accounts
+          .where((a) =>
+              !a.hidden && a.currency.toUpperCase() == wantedCurrency)
+          .toList();
+      final hit = pool
+              .where((a) => a.name.toLowerCase().trim() == target)
               .firstOrNull ??
-          accounts
+          pool
               .where((a) =>
-                  !a.hidden &&
-                  (a.name.toLowerCase().contains(target) ||
-                      target.contains(a.name.toLowerCase())))
+                  a.name.toLowerCase().contains(target) ||
+                  target.contains(a.name.toLowerCase()))
               .firstOrNull;
       if (hit != null) matchedAccountId = hit.id;
+    }
+    if (matchedAccountId == null &&
+        wantedCurrency == ledgerCurrency.toUpperCase()) {
+      matchedAccountId = _cardInitialAccountId;
     }
 
     if (!mounted) return;
     setState(() {
-      _selectedType = kind == 'income'
-          ? 1
-          : kind == 'transfer'
-              ? 2
-              : 0;
+      _selectedType = kind == 'income' ? 1 : 0;
       if (matchedCategory != null) _cardCategory = matchedCategory;
-      if (matchedAccountId != null) _cardInitialAccountId = matchedAccountId;
+      _cardInitialAccountId = matchedAccountId;
       _cardInitialDate = bill.time ?? _cardInitialDate;
+      _hasPrefilledDraft = true;
       _prefilledAmount = bill.amount?.abs();
       _prefilledNote = bill.note;
       _prefilledCurrencyCode = bill.currency;
@@ -451,7 +499,8 @@ class _TransactionEditorPageState extends ConsumerState<TransactionEditorPage> {
                           _cardEditorKey.currentState?.showRecordingOptions(),
                   onChanged: _changeType),
               if (AiFeatureFlags.enableQuickCaptureBarInEditor &&
-                  widget.editingTransactionId == null)
+                  widget.editingTransactionId == null &&
+                  ref.watch(aiConfigProvider).enabled)
                 Builder(builder: (context) {
                   final primary = _visionProvider ?? _textProvider;
                   final canVision = (_visionProvider?.isValid ?? false) &&
@@ -681,10 +730,14 @@ class _TransactionEditorPageState extends ConsumerState<TransactionEditorPage> {
                                 initialDate: _cardInitialDate,
                                 initialAmount: _cardReset
                                     ? null
-                                    : (_prefilledAmount ?? widget.initialAmount),
+                                    : (_hasPrefilledDraft
+                                        ? _prefilledAmount
+                                        : widget.initialAmount),
                                 initialNote: _cardReset
                                     ? null
-                                    : (_prefilledNote ?? widget.initialNote),
+                                    : (_hasPrefilledDraft
+                                        ? _prefilledNote
+                                        : widget.initialNote),
                                 initialAccountId: _cardInitialAccountId,
                                 initialTagIds:
                                     _cardReset ? null : widget.initialTagIds,
@@ -699,8 +752,9 @@ class _TransactionEditorPageState extends ConsumerState<TransactionEditorPage> {
                                     widget.initialExcludeFromBudget,
                                 initialCurrencyCode: _cardReset
                                     ? null
-                                    : (_prefilledCurrencyCode ??
-                                        widget.initialCurrencyCode),
+                                    : (_hasPrefilledDraft
+                                        ? _prefilledCurrencyCode
+                                        : widget.initialCurrencyCode),
                                 initialNativeAmount: _cardReset
                                     ? null
                                     : widget.initialNativeAmount,
@@ -797,6 +851,10 @@ class _TransactionEditorPageState extends ConsumerState<TransactionEditorPage> {
     setState(() {
       _selectedType = index;
       _cardCategory = null;
+      _hasPrefilledDraft = false;
+      _prefilledAmount = null;
+      _prefilledNote = null;
+      _prefilledCurrencyCode = null;
       _cardDirty = crossesTransfer ? false : hadChanges;
     });
   }

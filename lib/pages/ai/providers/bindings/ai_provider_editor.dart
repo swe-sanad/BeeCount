@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../../ai/providers/ai_provider_config.dart';
+import '../../../../ai/providers/ai_provider_factory.dart';
+import '../../../../ai/providers/local_network_url.dart';
 import '../../../../config/ai_feature_flags.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../../../providers/ai_chat_providers.dart';
@@ -25,6 +27,7 @@ class AIProviderEditor extends ConsumerStatefulWidget {
 class _AIProviderEditorState extends ConsumerState<AIProviderEditor> {
   AIProviderEditorController? controller;
   final Map<String, List<_RemoteModel>> _modelCache = {};
+  bool _fetchingModels = false;
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -264,24 +267,27 @@ class _AIProviderEditorState extends ConsumerState<AIProviderEditor> {
     ProviderTestCapability capability,
     TextEditingController target,
   ) async {
+    if (_fetchingModels) return;
     final baseUrl = c.url.text.trim().replaceAll(RegExp(r'/+$'), '');
     if (baseUrl.isEmpty) {
       showBeeToast(context, 'Enter Base URL first', tone: BeeTone.warning);
       return;
     }
 
-    List<_RemoteModel>? models = _modelCache[baseUrl];
+    final apiKey = c.key.text.trim();
+    final cacheKey = '$baseUrl|$apiKey';
+    List<_RemoteModel>? models = _modelCache[cacheKey];
     final isLmStudio =
-        AiFeatureFlags.enableLmStudioSupport && _isLmStudioUrl(baseUrl);
+        AiFeatureFlags.enableLmStudioSupport && isLocalNetworkUrl(baseUrl);
     if (models == null || isLmStudio) {
+      _fetchingModels = true;
       showBeeToast(context, 'Fetching models...');
       try {
         final dio = Dio(BaseOptions(
           connectTimeout: const Duration(seconds: 15),
           receiveTimeout: const Duration(seconds: 15),
           headers: {
-            if (c.key.text.trim().isNotEmpty)
-              'Authorization': 'Bearer ${c.key.text.trim()}',
+            if (apiKey.isNotEmpty) 'Authorization': 'Bearer $apiKey',
           },
         ));
         List? rawList;
@@ -315,11 +321,17 @@ class _AIProviderEditorState extends ConsumerState<AIProviderEditor> {
             if (aFree != bFree) return aFree.compareTo(bFree);
             return a.id.compareTo(b.id);
           });
-        _modelCache[baseUrl] = models;
+        _modelCache[cacheKey] = models;
       } catch (e) {
         if (!mounted) return;
-        showBeeToast(context, 'Failed to load models: $e', tone: BeeTone.error);
+        showBeeToast(
+          context,
+          'Failed to load models: ${AIProviderFactory.userFacingError(e)}',
+          tone: BeeTone.error,
+        );
         return;
+      } finally {
+        _fetchingModels = false;
       }
     }
 
@@ -337,21 +349,14 @@ class _AIProviderEditorState extends ConsumerState<AIProviderEditor> {
     );
     if (selected != null && mounted) {
       target.text = selected.id;
-      if (isLmStudio) {
+      if (isLmStudio && capability == ProviderTestCapability.text) {
         await _ensureLmStudioModelLoadedAndAsserted(
           baseUrl: baseUrl,
-          apiKey: c.key.text.trim(),
+          apiKey: apiKey,
           model: selected,
         );
       }
     }
-  }
-
-  static bool _isLmStudioUrl(String baseUrl) {
-    final lower = baseUrl.toLowerCase();
-    return lower.contains(':1234') ||
-        lower.contains('localhost') ||
-        lower.contains('127.0.0.1');
   }
 
   static String _originOf(String baseUrl) {
@@ -393,7 +398,7 @@ class _AIProviderEditorState extends ConsumerState<AIProviderEditor> {
           'max_tokens': 128,
         },
       );
-      _modelCache.remove(baseUrl);
+      _modelCache.remove('$baseUrl|$apiKey');
       if (!mounted) return;
       showBeeToast(
         context,
@@ -404,7 +409,7 @@ class _AIProviderEditorState extends ConsumerState<AIProviderEditor> {
       if (!mounted) return;
       showBeeToast(
         context,
-        'LM Studio load/check failed: $e',
+        'LM Studio load/check failed: ${AIProviderFactory.userFacingError(e)}',
         tone: BeeTone.error,
       );
     }
@@ -538,8 +543,8 @@ class _ModelPickerSheetState extends State<_ModelPickerSheet> {
     final filtered = widget.models.where((m) {
       if (!m.supports(widget.capability)) return false;
       if (_loadedOnly && m.loadState != ModelLoadState.loaded) return false;
-      if (_priceFilter == _PriceFilter.free && m.isFree == false) return false;
-      if (_priceFilter == _PriceFilter.paid && m.isFree == true) return false;
+      if (_priceFilter == _PriceFilter.free && m.isFree != true) return false;
+      if (_priceFilter == _PriceFilter.paid && m.isFree != false) return false;
       if (q.isNotEmpty &&
           !m.id.toLowerCase().contains(q) &&
           !m.name.toLowerCase().contains(q)) {
@@ -565,7 +570,8 @@ class _ModelPickerSheetState extends State<_ModelPickerSheet> {
         borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
       ),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+        padding: EdgeInsets.fromLTRB(
+            16, 12, 16, 16 + MediaQuery.viewInsetsOf(context).bottom),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [

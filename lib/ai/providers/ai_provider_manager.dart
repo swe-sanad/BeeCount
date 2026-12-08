@@ -384,12 +384,15 @@ class AIProviderManager {
     return await getProvider(providerId);
   }
 
-  /// 指定能力对应的 provider 是否已配置好(有 apiKey)。
-  /// v3.2.1 删 OCR 后,图片/语音记账完全依赖 AI,UI 调用前先检查,未配置直接
-  /// 提示用户去 AI 设置页,避免 vision()/speechToText() 内部抛异常用户看不懂。
+  /// 指定能力对应的 provider 是否已配置好(有 apiKey 且配置了对应模型)。
   static Future<bool> isCapabilityConfigured(AICapabilityType type) async {
     final provider = await getProviderForCapability(type);
-    return provider != null && provider.isValid;
+    if (provider == null || !provider.isValid) return false;
+    return switch (type) {
+      AICapabilityType.text => provider.supportsText,
+      AICapabilityType.vision => provider.supportsVision,
+      AICapabilityType.speech => provider.supportsSpeech,
+    };
   }
 
   /// 迁移旧配置到新格式
@@ -464,7 +467,6 @@ class AIProviderManager {
     final target = providers.where((p) => p.id == providerId).firstOrNull;
     if (target == null) return;
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(AIConstants.keyAiBillExtractionEnabled, true);
     await prefs.setString(
       _keyBinding,
       jsonEncode(
@@ -475,10 +477,19 @@ class AIProviderManager {
         ).toJson(),
       ),
     );
+    try {
+      onConfigChanged?.call();
+    } catch (e, st) {
+      logger.warning(_tag, 'onConfigChanged 触发失败: $e', st);
+    }
   }
 
-  /// Seed dev providers from `--dart-define` without touching `onConfigChanged`.
+  /// Seed dev providers from `--dart-define` in debug mode only, without
+  /// overwriting existing user-configured providers or bypassing consent.
   static Future<void> seedFromEnvironment() async {
+    const isRelease = bool.fromEnvironment('dart.vm.product');
+    if (isRelease) return;
+
     const openRouterKey = String.fromEnvironment('OPENROUTER_API_KEY');
     const geminiKey = String.fromEnvironment('GEMINI_API_KEY');
     const openRouterBaseUrl = String.fromEnvironment(
@@ -499,19 +510,19 @@ class AIProviderManager {
     );
 
     final providers = List<AIServiceProviderConfig>.from(await getProviders());
-    void upsert(AIServiceProviderConfig cfg) {
-      final idx = providers.indexWhere((p) => p.id == cfg.id);
-      if (idx >= 0) {
-        providers[idx] = cfg;
-      } else {
+    var changed = false;
+    String? preferredId;
+
+    void insertIfMissing(AIServiceProviderConfig cfg) {
+      if (!providers.any((p) => p.id == cfg.id)) {
         providers.add(cfg);
+        changed = true;
       }
     }
 
-    String? preferredId;
     if (openRouterKey.trim().isNotEmpty) {
       preferredId = 'openrouter_dev';
-      upsert(AIServiceProviderConfig(
+      insertIfMissing(AIServiceProviderConfig(
         id: 'openrouter_dev',
         name: 'OpenRouter (Dev)',
         isBuiltIn: false,
@@ -526,7 +537,7 @@ class AIProviderManager {
 
     if (geminiKey.trim().isNotEmpty) {
       preferredId ??= 'gemini_dev';
-      upsert(AIServiceProviderConfig(
+      insertIfMissing(AIServiceProviderConfig(
         id: 'gemini_dev',
         name: 'Google Gemini',
         isBuiltIn: false,
@@ -539,39 +550,26 @@ class AIProviderManager {
       ));
     }
 
-    if (!providers.any((p) => p.id == 'lm_studio')) {
-      providers.add(AIServiceProviderConfig(
-        id: 'lm_studio',
-        name: 'LM Studio (Local)',
-        isBuiltIn: false,
-        apiKey: 'lm-studio',
-        baseUrl: 'http://localhost:1234/v1',
-        textModel: '',
-        visionModel: '',
-        audioModel: '',
-        createdAt: DateTime.now(),
-      ));
-    }
+    if (!changed && preferredId == null) return;
 
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(
-      _keyProviders,
-      jsonEncode(providers.map((p) => p.toJson()).toList()),
-    );
+    if (changed) {
+      await prefs.setString(
+        _keyProviders,
+        jsonEncode(providers.map((p) => p.toJson()).toList()),
+      );
+    }
 
-    if (preferredId != null) {
+    if (preferredId != null && !prefs.containsKey(_keyBinding)) {
       await prefs.setBool(AIConstants.keyAiBillExtractionEnabled, true);
-      final currentBinding = await getCapabilityBinding();
       await prefs.setString(
         _keyBinding,
         jsonEncode(
-          currentBinding
-              .copyWith(
-                textProviderId: preferredId,
-                visionProviderId: preferredId,
-                speechProviderId: preferredId,
-              )
-              .toJson(),
+          AICapabilityBinding(
+            textProviderId: preferredId,
+            visionProviderId: preferredId,
+            speechProviderId: preferredId,
+          ).toJson(),
         ),
       );
       logger.info(_tag, 'Seeded AI providers from environment ($preferredId)');
